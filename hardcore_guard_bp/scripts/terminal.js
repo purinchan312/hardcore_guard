@@ -22,20 +22,24 @@ import { openEmergencyKickMenu } from "./ui/emergency_kick.js";
  */
 const terminalUseDebounce = new Map();
 
+/** 安全にインベントリ固定モード値を参照（V1/V2 互換） */
+const LOCK_INVENTORY = ItemLockMode.inventory ?? ItemLockMode.Inventory ?? "inventory";
+
 /**
- * FormCancelationReason.UserBusy 発生時に 5 Tick 間隔で最大 10 回自動リトライしてフォームを表示する
+ * FormCancelationReason.UserBusy 発生時に指定間隔で自動リトライしてフォームを表示する
  * @template {import("@minecraft/server-ui").ActionFormData | import("@minecraft/server-ui").ModalFormData | import("@minecraft/server-ui").MessageFormData} T
  * @param {import("@minecraft/server").Player} player
  * @param {T} form
  * @param {number} [maxRetries=10]
+ * @param {number} [retryIntervalTicks=5]
  * @returns {Promise<Awaited<ReturnType<T["show"]>> | null>}
  */
-export function showFormWithRetry(player, form, maxRetries = 10) {
+export function showFormWithRetry(player, form, maxRetries = 10, retryIntervalTicks = 5) {
   return new Promise((resolve) => {
     let attempts = 0;
 
     const attemptShow = () => {
-      if (!player || !player.isValid()) {
+      if (!player || !player.isValid) {
         resolve(null);
         return;
       }
@@ -49,7 +53,7 @@ export function showFormWithRetry(player, form, maxRetries = 10) {
             attempts < maxRetries
           ) {
             attempts++;
-            system.runTimeout(attemptShow, 5);
+            system.runTimeout(attemptShow, retryIntervalTicks);
             return;
           }
           resolve(/** @type {any} */ (response));
@@ -69,7 +73,7 @@ export function showFormWithRetry(player, form, maxRetries = 10) {
  */
 function createLockedTerminalItem() {
   const item = new ItemStack(OP_TERMINAL_ITEM_ID, 1);
-  item.lockMode = ItemLockMode.inventory;
+  item.lockMode = LOCK_INVENTORY;
   item.keepOnDeath = true;
   return item;
 }
@@ -80,7 +84,7 @@ function createLockedTerminalItem() {
  */
 export function syncPlayerOpTerminal(player) {
   try {
-    if (!player || !player.isValid()) return;
+    if (!player || !player.isValid) return;
 
     const inv = player.getComponent("minecraft:inventory")?.container;
     if (!inv) return;
@@ -108,7 +112,7 @@ export function syncPlayerOpTerminal(player) {
         } else if (foundIndex === -1) {
           foundIndex = i;
           // ロックまたは keepOnDeath が外れていた場合は再設定
-          if (item.lockMode !== ItemLockMode.inventory || !item.keepOnDeath || item.amount > 1) {
+          if (item.lockMode !== LOCK_INVENTORY || !item.keepOnDeath || item.amount > 1) {
             const locked = createLockedTerminalItem();
             inv.setItem(i, locked);
           }
@@ -159,7 +163,7 @@ function handleTerminalUse(player) {
   const sneaking = Boolean(player.isSneaking);
 
   system.run(() => {
-    if (!player || !player.isValid()) return;
+    if (!player || !player.isValid) return;
     if (!isOp(player)) {
       syncPlayerOpTerminal(player);
       try {

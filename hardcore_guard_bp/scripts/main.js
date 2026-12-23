@@ -3,7 +3,13 @@
  * @description Hardcore Guard BP エントリポイント・イベント購読・定期Tickスケジューラ
  */
 
-import { world, system } from "@minecraft/server";
+import {
+  world,
+  system,
+  CommandPermissionLevel,
+  CustomCommandStatus,
+} from "@minecraft/server";
+import { AUDIT_LOG_COMMAND_NAME } from "./config.js";
 import { ensurePrimaryOpOnJoin } from "./permissions.js";
 import { syncSidebar } from "./sidebar.js";
 import {
@@ -23,13 +29,44 @@ import {
   syncAllPlayersOpTerminals,
   registerTerminalEvents,
 } from "./terminal.js";
+import { openAuditSearchMenu } from "./ui/audit_search.js";
 
 /**
  * アドオン全体の初期化およびイベント・定期タスク登録
  */
 function initializeHardcoreGuard() {
-  // 1. ワールド初期化完了時にサイドバーを初期構築
-  world.afterEvents.worldInitialize.subscribe(() => {
+  // 0. カスタムコマンド (/log, /hc_guard:log) の登録（チートOFF環境で全プレイヤー実行可能）
+  system.beforeEvents.startup.subscribe((event) => {
+    event.customCommandRegistry.registerCommand(
+      {
+        name: AUDIT_LOG_COMMAND_NAME,
+        description: "監査ログ検索・履歴画面を表示します",
+        permissionLevel: CommandPermissionLevel.Any,
+        cheatsRequired: false,
+      },
+      (origin) => {
+        const source = origin?.sourceEntity;
+        if (!source || source.typeId !== "minecraft:player") {
+          return {
+            status: CustomCommandStatus.Failure,
+            message: "このコマンドはプレイヤーのみ実行できます。",
+          };
+        }
+        const player = /** @type {import("@minecraft/server").Player} */ (source);
+        // チャット閉鎖待ちのため必ず次ティックへ逃がしてからスタンドアロンモードで監査ログUIを起動
+        system.run(() => {
+          if (!player || !player.isValid) return;
+          openAuditSearchMenu(player, { standalone: true });
+        });
+        return {
+          status: CustomCommandStatus.Success,
+        };
+      }
+    );
+  });
+
+  // 1. ワールド読み込み完了時にサイドバーを初期構築（V2: worldLoad）
+  world.afterEvents.worldLoad.subscribe(() => {
     system.run(() => {
       syncSidebar(undefined, true);
     });
@@ -38,7 +75,7 @@ function initializeHardcoreGuard() {
   // 2. プレイヤー入室・スポーン時の処理
   world.afterEvents.playerSpawn.subscribe((event) => {
     const player = event.player;
-    if (!player || !player.isValid()) return;
+    if (!player || !player.isValid) return;
 
     // ワールド初回入室者を最高管理者として自動登録（以降は不変）
     ensurePrimaryOpOnJoin(player);

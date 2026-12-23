@@ -3,7 +3,7 @@
  * @description ハードコア死亡記録・手動追放実行・永久追放自動再追放・新ワールド識別番号自動紐付け
  */
 
-import { world } from "@minecraft/server";
+import { world, system } from "@minecraft/server";
 import { GLYPHS, getDimShortName } from "./config.js";
 import { translateDeathCauseToJa, translateEntityToJa } from "./ja_dict.js";
 import {
@@ -41,20 +41,32 @@ function formatDeathCause(damageSource) {
 }
 
 /**
- * 指定プレイヤーに対して kick コマンドを非同期実行する（5.5節構文準拠）
+ * 指定プレイヤーに対して kick コマンドを実行する（V2: runCommand 使用）
  * @param {import("@minecraft/server").Player} targetPlayer
- * @returns {Promise<boolean>}
+ * @returns {boolean}
  */
-export async function runKickCommandOnPlayer(targetPlayer) {
+export function runKickCommandOnPlayer(targetPlayer) {
   try {
-    if (!targetPlayer || !targetPlayer.isValid()) return false;
+    if (!targetPlayer || !targetPlayer.isValid) return false;
     if (isProtectedFromKick(targetPlayer)) {
       return false;
     }
     const targetName = targetPlayer.name;
     const dim = targetPlayer.dimension || world.getDimension("overworld");
     const cmd = 'kick "' + targetName.replace(/"/g, '\\"') + '" 管理者により追放されました';
-    await dim.runCommandAsync(cmd);
+    try {
+      dim.runCommand(cmd);
+    } catch {
+      system.run(() => {
+        try {
+          if (targetPlayer && targetPlayer.isValid) {
+            (targetPlayer.dimension || world.getDimension("overworld")).runCommand(cmd);
+          }
+        } catch {
+          // ignore
+        }
+      });
+    }
     return true;
   } catch {
     return false;
@@ -69,7 +81,7 @@ export async function runKickCommandOnPlayer(targetPlayer) {
  * @returns {boolean} 追放処理を開始した場合 true
  */
 export function executeOpKickPlayer(targetPlayer, permanent, operatorName) {
-  if (!targetPlayer || !targetPlayer.isValid()) return false;
+  if (!targetPlayer || !targetPlayer.isValid) return false;
   if (isProtectedFromKick(targetPlayer)) {
     return false;
   }
@@ -109,7 +121,7 @@ export function executeOpKickPlayer(targetPlayer, permanent, operatorName) {
  */
 export function enforcePermanentBanOnPlayer(player) {
   try {
-    if (!player || !player.isValid()) return false;
+    if (!player || !player.isValid) return false;
     if (isProtectedFromKick(player)) return false;
 
     const bans = getBans();

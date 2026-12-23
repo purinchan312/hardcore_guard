@@ -46,10 +46,13 @@ function formatShortTime(ts) {
 
 /**
  * 監査ログ検索フィルタ入力画面（ModalFormData）を表示する
- * @param {import("@minecraft/server").Player} opPlayer
+ * @param {import("@minecraft/server").Player} player
+ * @param {{ standalone?: boolean }} [options]
  */
-export async function openAuditSearchMenu(opPlayer) {
-  if (!opPlayer || !opPlayer.isValid() || !isOp(opPlayer)) return;
+export async function openAuditSearchMenu(player, options = { standalone: false }) {
+  const standalone = Boolean(options?.standalone);
+  if (!player || !player.isValid) return;
+  if (!standalone && !isOp(player)) return;
 
   const allLogs = getAllAuditLogs();
 
@@ -67,26 +70,37 @@ export async function openAuditSearchMenu(opPlayer) {
 
   const categoryLabels = CATEGORY_FILTERS.map((c) => c.label);
 
-  const loc = opPlayer.location || { x: 0, y: 0, z: 0 };
+  const loc = player.location || { x: 0, y: 0, z: 0 };
   const modal = new ModalFormData()
     .title("§b§l監査ログ絞り込み検索")
-    .dropdown("対象プレイヤー選択", playerOptions, 0)
-    .dropdown("イベント種別", categoryLabels, 0)
+    .dropdown("対象プレイヤー選択", playerOptions, { defaultValueIndex: 0 })
+    .dropdown("イベント種別", categoryLabels, { defaultValueIndex: 0 })
     .textField(
       `中心座標 東西位置（空欄時は全域 / 現在地: ${Math.floor(loc.x)}）`,
       "例: 120（空欄で全域）",
-      ""
+      { defaultValue: "" }
     )
     .textField(
       `中心座標 南北位置（空欄時は全域 / 現在地: ${Math.floor(loc.z)}）`,
       "例: -300（空欄で全域）",
-      ""
+      { defaultValue: "" }
     )
-    .textField("検索半径ブロック数（空欄時は全域）", "例: 64（空欄で全域）", "");
+    .textField("検索半径ブロック数（空欄時は全域）", "例: 64（空欄で全域）", {
+      defaultValue: "",
+    });
 
-  const res = await showFormWithRetry(opPlayer, modal);
+  // /log 起動時はチャット閉鎖待ちのため 2 tick 間隔 × 最大 20 回リトライ
+  const res = await showFormWithRetry(
+    player,
+    modal,
+    standalone ? 20 : 10,
+    standalone ? 2 : 5
+  );
+  if (!player || !player.isValid) return;
   if (!res || res.canceled || !Array.isArray(res.formValues)) {
-    await openMainMenu(opPlayer);
+    if (!standalone && isOp(player)) {
+      await openMainMenu(player);
+    }
     return;
   }
 
@@ -134,22 +148,40 @@ export async function openAuditSearchMenu(opPlayer) {
     }
   }
 
-  await openAuditSearchResults(opPlayer, matched, allLogs.length, {
-    playerLabel: selectedPlayer || "全員",
-    catLabel: CATEGORY_FILTERS[catIdx]?.label || "すべて",
-    coordLabel: validCoordFilter ? `(${centerX}, ${centerZ}) 半径${radius}ブロック` : "全域",
-  });
+  await openAuditSearchResults(
+    player,
+    matched,
+    allLogs.length,
+    {
+      playerLabel: selectedPlayer || "全員",
+      catLabel: CATEGORY_FILTERS[catIdx]?.label || "すべて",
+      coordLabel: validCoordFilter ? `(${centerX}, ${centerZ}) 半径${radius}ブロック` : "全域",
+    },
+    { standalone }
+  );
 }
+
+/** 仕様書互換エイリアス */
+export const openAuditLogMenu = openAuditSearchMenu;
 
 /**
  * 監査ログ検索結果画面（ActionFormData - 新しい順最大100項目）を表示する
- * @param {import("@minecraft/server").Player} opPlayer
+ * @param {import("@minecraft/server").Player} player
  * @param {import("../storage.js").AuditLogEntry[]} results
  * @param {number} totalStored
  * @param {{ playerLabel: string, catLabel: string, coordLabel: string }} filterSummary
+ * @param {{ standalone?: boolean }} [options]
  */
-async function openAuditSearchResults(opPlayer, results, totalStored, filterSummary) {
-  if (!opPlayer || !opPlayer.isValid() || !isOp(opPlayer)) return;
+async function openAuditSearchResults(
+  player,
+  results,
+  totalStored,
+  filterSummary,
+  options = { standalone: false }
+) {
+  const standalone = Boolean(options?.standalone);
+  if (!player || !player.isValid) return;
+  if (!standalone && !isOp(player)) return;
 
   const lines = results.map((r) => {
     const catColor =
@@ -184,14 +216,20 @@ async function openAuditSearchResults(opPlayer, results, totalStored, filterSumm
     .title("§b§l監査ログ検索結果")
     .body(bodyHeader + bodyContent)
     .button("§b再検索（絞り込みを変更する）", "textures/items/compass_item")
-    .button("§7≪ メインメニューへ戻る");
+    .button(standalone ? "閉じる" : "§7≪ メインメニューへ戻る");
 
-  const res = await showFormWithRetry(opPlayer, form);
+  const res = await showFormWithRetry(
+    player,
+    form,
+    standalone ? 20 : 10,
+    standalone ? 2 : 5
+  );
+  if (!player || !player.isValid) return;
   if (!res || res.canceled || res.selection === undefined) return;
 
   if (res.selection === 0) {
-    await openAuditSearchMenu(opPlayer);
-  } else {
-    await openMainMenu(opPlayer);
+    await openAuditSearchMenu(player, { standalone });
+  } else if (!standalone && isOp(player)) {
+    await openMainMenu(player);
   }
 }

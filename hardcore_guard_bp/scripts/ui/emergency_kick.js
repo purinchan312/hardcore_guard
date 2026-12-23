@@ -16,7 +16,7 @@ import { showFormWithRetry } from "../terminal.js";
  * @param {import("@minecraft/server").Player} opPlayer
  */
 export async function openEmergencyKickMenu(opPlayer) {
-  if (!opPlayer || !opPlayer.isValid() || !isOp(opPlayer)) return;
+  if (!opPlayer || !opPlayer.isValid || !isOp(opPlayer)) return;
 
   /**
    * @type {Array<{
@@ -33,7 +33,7 @@ export async function openEmergencyKickMenu(opPlayer) {
   const targetEntries = [];
 
   for (const p of world.getAllPlayers()) {
-    if (!p || !p.isValid()) continue;
+    if (!p || !p.isValid) continue;
     // 最高管理者は除外
     if (isProtectedFromKick(p)) continue;
 
@@ -57,20 +57,21 @@ export async function openEmergencyKickMenu(opPlayer) {
   const form = new ModalFormData().title("§c§l緊急一括追放");
 
   // 要素 0: 永久追放切替トグル
-  form.toggle("§c永久追放として登録する（再接続時も自動追放）", false);
+  form.toggle("§c永久追放として登録する（再接続時も自動追放）", { defaultValue: false });
 
   if (targetEntries.length === 0) {
-    form.toggle("§7現在追放対象のオンラインプレイヤーはいません", false);
+    form.toggle("§7現在追放対象のオンラインプレイヤーはいません", { defaultValue: false });
   } else {
     // 要素 1 以降: 最高管理者を除く全オンラインプレイヤー
     for (const entry of targetEntries) {
       const prefix = entry.totalTier1 > 0 ? "§c[危険物所持] §f" : "";
       const label = `${prefix}${entry.gamertag} | 識別番号:${entry.playerId}\n${entry.dimJa} (${entry.x}, ${entry.y}, ${entry.z})`;
-      form.toggle(label, false);
+      form.toggle(label, { defaultValue: false });
     }
   }
 
   const res = await showFormWithRetry(opPlayer, form);
+  if (!opPlayer || !opPlayer.isValid || !isOp(opPlayer)) return;
   if (!res || res.canceled || !Array.isArray(res.formValues)) return;
 
   if (targetEntries.length === 0) {

@@ -26,7 +26,7 @@ import { openDeathListMenu } from "./death_list.js";
  * @param {import("@minecraft/server").Player} player
  */
 export async function openMainMenu(player) {
-  if (!player || !player.isValid() || !isOp(player)) return;
+  if (!player || !player.isValid || !isOp(player)) return;
 
   const dangerHolders = getOnlineDangerHolderCount();
   const activeDeaths = getActiveDeathCount();
@@ -52,6 +52,7 @@ export async function openMainMenu(player) {
   }
 
   const res = await showFormWithRetry(player, form);
+  if (!player || !player.isValid || !isOp(player)) return;
   if (!res || res.canceled || res.selection === undefined) return;
 
   switch (res.selection) {
@@ -65,13 +66,13 @@ export async function openMainMenu(player) {
       await openBanManageMenu(player);
       break;
     case 3:
-      await openAuditSearchMenu(player);
+      await openAuditSearchMenu(player, { standalone: false });
       break;
     case 4:
       await openDeathListMenu(player);
       break;
     case 5:
-      if (primary) {
+      if (isPrimaryOp(player)) {
         await openSubOpManageMenu(player);
       }
       break;
@@ -83,7 +84,7 @@ export async function openMainMenu(player) {
  * @param {import("@minecraft/server").Player} player
  */
 async function openSubOpManageMenu(player) {
-  if (!player || !player.isValid() || !isPrimaryOp(player)) {
+  if (!player || !player.isValid || !isPrimaryOp(player)) {
     return;
   }
 
@@ -93,7 +94,7 @@ async function openSubOpManageMenu(player) {
   // 現在オンラインで最高管理者でも副管理者でもないプレイヤー候補
   const onlineCandidates = [];
   for (const p of world.getAllPlayers()) {
-    if (!p || !p.isValid()) continue;
+    if (!p || !p.isValid) continue;
     if (p.id === player.id || subOpIds.has(p.id)) continue;
     onlineCandidates.push(p);
   }
@@ -123,6 +124,7 @@ async function openSubOpManageMenu(player) {
   actions.push({ type: "back" });
 
   const res = await showFormWithRetry(player, form);
+  if (!player || !player.isValid || !isPrimaryOp(player)) return;
   if (!res || res.canceled || res.selection === undefined) return;
 
   const chosen = actions[res.selection];

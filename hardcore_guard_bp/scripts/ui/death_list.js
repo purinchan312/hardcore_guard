@@ -40,7 +40,7 @@ function formatDateTime(ts) {
  * @param {import("@minecraft/server").Player} opPlayer
  */
 export async function openDeathListMenu(opPlayer) {
-  if (!opPlayer || !opPlayer.isValid() || !isOp(opPlayer)) return;
+  if (!opPlayer || !opPlayer.isValid || !isOp(opPlayer)) return;
 
   const deaths = getDeaths();
   const activeCount = getActiveDeathCount();
@@ -76,6 +76,7 @@ export async function openDeathListMenu(opPlayer) {
   form.button("§7≪ メインメニューへ戻る");
 
   const res = await showFormWithRetry(opPlayer, form);
+  if (!opPlayer || !opPlayer.isValid || !isOp(opPlayer)) return;
   if (!res || res.canceled || res.selection === undefined) return;
 
   if (res.selection === orderedDeaths.length) {

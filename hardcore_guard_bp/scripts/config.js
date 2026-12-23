@@ -8,6 +8,9 @@ import { translateItemIdToJa, translateDimensionToJa } from "./ja_dict.js";
 /** 管理者専用端末のカスタムアイテムID */
 export const OP_TERMINAL_ITEM_ID = "hc_guard:op_terminal";
 
+/** 全プレイヤー向け監査ログ閲覧カスタムコマンド名（チャットからは /log および /hc_guard:log で実行可能） */
+export const AUDIT_LOG_COMMAND_NAME = "hc_guard:log";
+
 /** スコアボード Objective ID */
 export const SCOREBOARD_OBJECTIVE_ID = "hc_status";
 

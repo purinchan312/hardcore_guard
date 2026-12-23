@@ -126,7 +126,7 @@ export function importBanListFromText(rawInput, operatorName) {
  * @param {import("@minecraft/server").Player} opPlayer
  */
 export async function openBanManageMenu(opPlayer) {
-  if (!opPlayer || !opPlayer.isValid() || !isOp(opPlayer)) return;
+  if (!opPlayer || !opPlayer.isValid || !isOp(opPlayer)) return;
 
   const bans = getBans();
   const primary = isPrimaryOp(opPlayer);
@@ -166,6 +166,7 @@ export async function openBanManageMenu(opPlayer) {
   form.button("§7≪ メインメニューへ戻る");
 
   const res = await showFormWithRetry(opPlayer, form);
+  if (!opPlayer || !opPlayer.isValid || !isOp(opPlayer)) return;
   if (!res || res.canceled || res.selection === undefined) return;
 
   if (res.selection === 0) {
@@ -195,7 +196,7 @@ export async function openBanManageMenu(opPlayer) {
  * @param {import("@minecraft/server").Player} opPlayer
  */
 async function openBanCopyImportModal(opPlayer) {
-  if (!opPlayer || !opPlayer.isValid() || !isOp(opPlayer)) return;
+  if (!opPlayer || !opPlayer.isValid || !isOp(opPlayer)) return;
 
   const bans = getBans();
   const exportStr = buildBanExportString(bans);
@@ -207,7 +208,7 @@ async function openBanCopyImportModal(opPlayer) {
   modal.textField(
     "追放済みリスト出力（全選択してコピーしてください）",
     "プレイヤー名:識別番号;プレイヤー名:識別番号",
-    exportStr
+    { defaultValue: exportStr }
   );
 
   // 要素 1: 取り込み用 textField（最高管理者のみ有効）
@@ -216,10 +217,11 @@ async function openBanCopyImportModal(opPlayer) {
       ? "追放リスト貼り付け取り込み（貼り付けて送信）"
       : "追放リスト貼り付け取り込み（※最高管理者のみ有効）",
     "プレイヤー名:識別番号;プレイヤー名:識別番号",
-    ""
+    { defaultValue: "" }
   );
 
   const res = await showFormWithRetry(opPlayer, modal);
+  if (!opPlayer || !opPlayer.isValid || !isOp(opPlayer)) return;
   if (!res || res.canceled || !Array.isArray(res.formValues)) {
     await openBanManageMenu(opPlayer);
     return;
@@ -246,7 +248,7 @@ async function openBanCopyImportModal(opPlayer) {
  * @param {number} recordIndex
  */
 async function openBanRecordEditMenu(opPlayer, recordIndex) {
-  if (!opPlayer || !opPlayer.isValid() || !isPrimaryOp(opPlayer)) return;
+  if (!opPlayer || !opPlayer.isValid || !isPrimaryOp(opPlayer)) return;
 
   const bans = getBans();
   const record = bans[recordIndex];
@@ -273,6 +275,7 @@ async function openBanRecordEditMenu(opPlayer, recordIndex) {
     .button("§7≪ 一覧へ戻る");
 
   const res = await showFormWithRetry(opPlayer, form);
+  if (!opPlayer || !opPlayer.isValid || !isPrimaryOp(opPlayer)) return;
   if (!res || res.canceled || res.selection === undefined) return;
 
   if (res.selection === 0) {

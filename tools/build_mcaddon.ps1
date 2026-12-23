@@ -9,7 +9,7 @@ $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $BpDir = Join-Path $ProjectRoot "hardcore_guard_bp"
 $RpDir = Join-Path $ProjectRoot "hardcore_guard_rp"
-$OutputMcaddon = Join-Path $ProjectRoot "hardcore_guard.mcaddon"
+$DistDir = Join-Path $ProjectRoot "dist"
 
 Write-Host "=== [1/4] PNG アセットのバイナリヘッダ・解像度検証 ===" -ForegroundColor Cyan
 
@@ -77,6 +77,68 @@ foreach ($jf in $jsonFiles) {
     Write-Host "  [OK] $(Resolve-Path $jf -Relative)" -ForegroundColor Green
 }
 
+$bpManifest = (Get-Content -Path (Join-Path $BpDir "manifest.json") -Raw -Encoding UTF8) | ConvertFrom-Json
+$rpManifest = (Get-Content -Path (Join-Path $RpDir "manifest.json") -Raw -Encoding UTF8) | ConvertFrom-Json
+$bpVersion = $bpManifest.header.version -join "."
+$rpVersion = $rpManifest.header.version -join "."
+if ([string]::IsNullOrWhiteSpace($bpVersion) -or [string]::IsNullOrWhiteSpace($rpVersion)) {
+    throw "manifest.json の header.version を取得できませんでした (BP='$bpVersion', RP='$rpVersion')"
+}
+if ($bpVersion -ne $rpVersion) {
+    throw "BP と RP の header.version が一致していません (BP='$bpVersion', RP='$rpVersion')"
+}
+$VersionTag = "v$bpVersion"
+
+# modules[].version およびパック間 UUID dependencies[].version の整合性検証
+foreach ($pair in @(
+    @{ Name = "BP"; Manifest = $bpManifest },
+    @{ Name = "RP"; Manifest = $rpManifest }
+)) {
+    foreach ($mod in $pair.Manifest.modules) {
+        $modVer = $mod.version -join "."
+        if ($modVer -ne $bpVersion) {
+            throw "$($pair.Name) manifest.json の modules[].version が不一致です (type='$($mod.type)', version='$modVer', expected='$bpVersion')"
+        }
+    }
+    foreach ($dep in $pair.Manifest.dependencies) {
+        if ($null -ne $dep.uuid) {
+            $depVer = $dep.version -join "."
+            if ($depVer -ne $bpVersion) {
+                throw "$($pair.Name) manifest.json のパック間 dependency version が不一致です (uuid='$($dep.uuid)', version='$depVer', expected='$bpVersion')"
+            }
+        }
+    }
+}
+
+# パック表示名へのバージョン表記チェック
+if (-not ($bpManifest.header.name -like "*$VersionTag*")) {
+    throw "BP manifest.json の header.name に '$VersionTag' が含まれていません: $($bpManifest.header.name)"
+}
+if (-not ($rpManifest.header.name -like "*$VersionTag*")) {
+    throw "RP manifest.json の header.name に '$VersionTag' が含まれていません: $($rpManifest.header.name)"
+}
+
+# .lang ファイルの UTF-8 BOM 非混入および pack.name のバージョン表記チェック
+foreach ($langName in @("ja_JP.lang", "en_US.lang")) {
+    $langPath = Join-Path $RpDir "texts\$langName"
+    if (-not (Test-Path $langPath)) {
+        throw "言語ファイルが見つかりません: $langPath"
+    }
+    $langBytes = [System.IO.File]::ReadAllBytes($langPath)
+    if ($langBytes.Length -ge 3 -and $langBytes[0] -eq 0xEF -and $langBytes[1] -eq 0xBB -and $langBytes[2] -eq 0xBF) {
+        throw "言語ファイル先頭に UTF-8 BOM が混入しています: $langPath"
+    }
+    $langLines = [System.IO.File]::ReadAllLines($langPath, (New-Object System.Text.UTF8Encoding($false)))
+    $packNameLine = $langLines | Where-Object { $_ -match '^pack\.name=' } | Select-Object -First 1
+    if ([string]::IsNullOrWhiteSpace($packNameLine) -or -not ($packNameLine -like "*$VersionTag*")) {
+        throw "$langName の pack.name に '$VersionTag' が含まれていません: $packNameLine"
+    }
+}
+
+$OutputFileName = "hardcore_guard_${VersionTag}.mcaddon"
+$OutputMcaddon = Join-Path $DistDir $OutputFileName
+Write-Host "  [OK] パックバージョン・表示名・言語ファイルBOM検証完了: $VersionTag" -ForegroundColor Green
+
 Write-Host "=== [3/4] ES Module (.js) import パス検証 ===" -ForegroundColor Cyan
 
 $jsFiles = Get-ChildItem -Path (Join-Path $BpDir "scripts") -Filter "*.js" -Recurse
@@ -98,10 +160,14 @@ foreach ($jsFile in $jsFiles) {
     Write-Host "  [OK] $($jsFile.Name)" -ForegroundColor Green
 }
 
-Write-Host "=== [4/4] hardcore_guard.mcaddon パッケージ生成 ===" -ForegroundColor Cyan
+Write-Host "=== [4/4] dist/$OutputFileName パッケージ生成 ===" -ForegroundColor Cyan
 
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+if (-not (Test-Path $DistDir)) {
+    New-Item -ItemType Directory -Path $DistDir -Force | Out-Null
+}
 
 if (Test-Path $OutputMcaddon) {
     Remove-Item -Path $OutputMcaddon -Force

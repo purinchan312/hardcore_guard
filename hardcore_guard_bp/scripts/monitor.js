@@ -71,9 +71,13 @@ const PLACEABLE_HAZARD_SET = new Set([
  */
 export function isPlayerSurviving(player) {
   try {
-    if (!player || !player.isValid()) return false;
+    if (!player || !player.isValid) return false;
     const gm = player.getGameMode();
-    if (gm === GameMode.spectator || gm === "spectator") {
+    if (
+      gm === GameMode.Spectator ||
+      gm === GameMode.spectator ||
+      String(gm).toLowerCase() === "spectator"
+    ) {
       return false;
     }
     const health = player.getComponent("minecraft:health");
@@ -247,7 +251,7 @@ function broadcastMonitorAlert(params) {
  */
 export function initPlayerMonitorSnapshot(player) {
   try {
-    if (!player || !player.isValid()) return;
+    if (!player || !player.isValid) return;
     const { counts } = getPlayerTier1Summary(player);
     playerTier1Snapshots.set(player.id, counts);
   } catch {
@@ -285,7 +289,7 @@ export function runInventoryDiffScan() {
     const onlineIds = new Set();
 
     for (const player of players) {
-      if (!player || !player.isValid()) continue;
+      if (!player || !player.isValid) continue;
       const pid = player.id;
       onlineIds.add(pid);
 
@@ -517,7 +521,7 @@ export function tickContainerSessions() {
   const playersById = new Map();
   try {
     for (const p of world.getAllPlayers()) {
-      if (p && p.isValid()) {
+      if (p && p.isValid) {
         playersById.set(p.id, p);
       }
     }

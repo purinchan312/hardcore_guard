@@ -3,7 +3,7 @@
 Minecraft Bedrock Edition（統合版：Windows ローカルマルチおよび Realms）の**純正ハードコア環境（チート無効設定）**で稼働する、危険物監視・監査ログ記録・インベントリ検査・高速追放（Kick / 永久追放引き継ぎ）アドオンです。
 
 > **開発背景・生成について**
-> 本リポジトリのソースコード一式（Behavior Pack / Resource Pack / パッケージングスクリプト / 手動確認テストシート）は、設計仕様書（[`指示書.md`](./指示書.md) / [`HARDCORE_GUARD_SPEC.md`](./HARDCORE_GUARD_SPEC.md)）を **Google Antigravity** に読み込ませて自動生成し、実機（ハードコア・マルチプレイ環境）での動作確認とフィードバックを通じてブラッシュアップしたものです。
+> 本リポジトリのソースコード一式（Behavior Pack / Resource Pack / パッケージングスクリプト / 手動確認テストシート）は、設計仕様書（[`specs/HARDCORE_GUARD_SPEC.md`](./specs/HARDCORE_GUARD_SPEC.md)）をもとに **Google Antigravity** で構築し、実機（ハードコア・マルチプレイ環境）での動作確認とフィードバックを通じてブラッシュアップしたものです。
 
 ---
 
@@ -32,7 +32,11 @@ Minecraft Bedrock Edition（統合版：Windows ローカルマルチおよび R
    - ハードコアでのプレイヤー死亡時に座標・ディメンション・日本語の死因を全体通知＆記録します。
    - 荒らしの自滅など、累計死者数（ドクロ数）に含めたくない死亡記録は、戦没者一覧画面からクリック1つでカウント除外／対象を切り替えられます。
 
-6. **透過（X-Ray）リソースパック対策**
+6. **全プレイヤー向け監査ログ閲覧コマンド（`/log`）**
+   - チート OFF の純正ハードコア環境で、管理者端末を持たない一般参加者を含む全員がチャット欄に `/log`（または `/hc_guard:log`）と入力するだけで監査ログ検索・閲覧画面を直接開けます。
+   - `/log` から開いた画面はスタンドアロンモード（「閉じる」で終了）として動作し、他の管理者機能（追放・持ち物検査・副管理者管理など）へ遷移できないよう完全に分離されています。
+
+7. **透過（X-Ray）リソースパック対策**
    - ビヘイビアーパックとリソースパックに相互依存（UUID）を設定しています。ワールド設定で「参加するにはリソースパックの同意が必要」を有効化することで、参加者側の透過リソースパック等の適用を防止できます。
 
 ---
@@ -42,17 +46,20 @@ Minecraft Bedrock Edition（統合版：Windows ローカルマルチおよび R
 ```text
 .
 ├── README.md
-├── 指示書.md                         # Antigravity に読み込ませた実装仕様書
-├── HARDCORE_GUARD_SPEC.md            # 実装仕様書（英語ファイル名版）
-├── manual_test.html                  # ブラウザ上で使える手動確認テストチェックシート
+├── LICENSE
+├── dist/
+│   ├── hardcore_guard_vX.Y.Z.mcaddon # ビルド済みパッケージ（Releases配布用・Git管理外）
+│   └── manual_test.html              # ブラウザ上で使える手動確認テストチェックシート
+├── specs/
+│   └── HARDCORE_GUARD_SPEC.md        # 現行最新マスター仕様書
 ├── hardcore_guard_bp/                # Behavior Pack（動作パック）
 │   ├── manifest.json
 │   ├── pack_icon.png
 │   ├── items/
 │   │   └── op_terminal.json          # 管理者端末アイテム定義
 │   └── scripts/
-│       ├── main.js                   # エントリポイント・イベント購読・定期Tick制御
-│       ├── config.js                 # 定数・監視対象・アイコンパス定義
+│       ├── main.js                   # エントリポイント・/log登録・イベント購読・定期Tick制御
+│       ├── config.js                 # 定数・監視対象・コマンド名・アイコンパス定義
 │       ├── ja_dict.js                # 全アイテム・ブロック・ディメンション・死因の日本語辞書
 │       ├── utf8.js                   # QuickJS 用 UTF-8 バイト長計算・分割ユーティリティ
 │       ├── storage.js                # DynamicProperties 分割保存・15スロット循環監査ログ
@@ -66,7 +73,7 @@ Minecraft Bedrock Edition（統合版：Windows ローカルマルチおよび R
 │           ├── emergency_kick.js     # 緊急一括追放画面
 │           ├── player_inspect.js     # 参加者一覧・持ち物検査画面
 │           ├── ban_manage.js         # 追放済み一覧・コピペ引き継ぎ・解除画面
-│           ├── audit_search.js       # 監査ログ絞り込み検索画面
+│           ├── audit_search.js       # 監査ログ絞り込み検索画面（standalone対応）
 │           └── death_list.js         # 戦没者一覧・ドクロ数カウント除外切替画面
 ├── hardcore_guard_rp/                # Resource Pack（リソースパック）
 │   ├── manifest.json
@@ -82,24 +89,25 @@ Minecraft Bedrock Edition（統合版：Windows ローカルマルチおよび R
 │       ├── ja_JP.lang
 │       └── en_US.lang
 └── tools/
-    └── build_mcaddon.ps1             # PNG/JSON/ESModule 検証 & .mcaddon ビルドスクリプト
+    └── build_mcaddon.ps1             # 検証（PNG/JSON/バージョン/表示名/BOM/ESModule）& ビルドスクリプト
 ```
 
 ---
 
 ## 導入方法
 
-1. 本リポジトリ右側の **「Releases（リリース）」** から最新の `hardcore_guard.mcaddon` をダウンロードし、ダブルクリックして Minecraft 統合版へインポートします。
+1. 本リポジトリ右側の **「Releases（リリース）」** から最新の `hardcore_guard_v1.0.3.mcaddon` をダウンロードし、ダブルクリックして Minecraft 統合版へインポートします。
 2. 対象ワールド（または新規ハードコアワールド）の設定を開きます：
-   - **ビヘイビアーパック**: 「ハードコア荒らし対策（動作パック）」を有効化
-   - **リソースパック**: 「ハードコア荒らし対策（リソースパック）」を有効化し、**「参加するにはリソースパックの同意が必要」** にチェックを入れる
+   - **ビヘイビアーパック**: 「ハードコア荒らし対策 v1.0.3 (動作パック)」を有効化
+   - **リソースパック**: 「ハードコア荒らし対策 v1.0.3 (リソースパック)」を有効化し、**「参加するにはリソースパックの同意が必要」** にチェックを入れる
 3. ワールドを開始すると、最初に入室したプレイヤー（ホスト）が自動的に「最高管理者」として登録され、インベントリに「管理者端末」が配布されます。
+4. 一般参加者を含む全プレイヤーは、チャット欄に `/log` と入力すると監査ログ検索・閲覧画面を開けます。
 
 ---
 
 ## 再ビルド手順（開発者向け）
 
-ソースコードやアセットを編集した後、PowerShell で以下のスクリプトを実行すると、PNG ヘッダ検証・JSON 構文検証・ES Module `import` パス検証を行った上で `hardcore_guard.mcaddon` を再生成します。
+ソースコードやアセットを編集した後、PowerShell で以下のスクリプトを実行すると、PNG ヘッダ検証・JSON 構文検証・BP/RP バージョン＆表示名整合性検証・言語ファイル BOM 非混入検証・ES Module `import` パス検証を行った上で `dist/hardcore_guard_v<バージョン>.mcaddon` を生成します。
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\tools\build_mcaddon.ps1

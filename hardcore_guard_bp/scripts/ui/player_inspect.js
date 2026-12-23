@@ -24,7 +24,7 @@ import { openMainMenu } from "./main_menu.js";
  * @param {import("@minecraft/server").Player} opPlayer
  */
 export async function openPlayerInspectList(opPlayer) {
-  if (!opPlayer || !opPlayer.isValid() || !isOp(opPlayer)) return;
+  if (!opPlayer || !opPlayer.isValid || !isOp(opPlayer)) return;
 
   /**
    * @type {Array<{
@@ -41,7 +41,7 @@ export async function openPlayerInspectList(opPlayer) {
   const entries = [];
 
   for (const p of world.getAllPlayers()) {
-    if (!p || !p.isValid()) continue;
+    if (!p || !p.isValid) continue;
     const { totalTier1 } = getPlayerTier1Summary(p);
     const loc = p.location || { x: 0, y: 0, z: 0 };
     entries.push({
@@ -73,6 +73,7 @@ export async function openPlayerInspectList(opPlayer) {
   form.button("§7≪ メインメニューへ戻る");
 
   const res = await showFormWithRetry(opPlayer, form);
+  if (!opPlayer || !opPlayer.isValid || !isOp(opPlayer)) return;
   if (!res || res.canceled || res.selection === undefined) return;
 
   if (res.selection === entries.length) {
@@ -92,9 +93,9 @@ export async function openPlayerInspectList(opPlayer) {
  * @param {string} targetPlayerId
  */
 async function openPlayerDetailInspect(opPlayer, targetPlayerId) {
-  if (!opPlayer || !opPlayer.isValid() || !isOp(opPlayer)) return;
+  if (!opPlayer || !opPlayer.isValid || !isOp(opPlayer)) return;
 
-  const targetPlayer = world.getAllPlayers().find((p) => p && p.isValid() && p.id === targetPlayerId);
+  const targetPlayer = world.getAllPlayers().find((p) => p && p.isValid && p.id === targetPlayerId);
   if (!targetPlayer) {
     opPlayer.sendMessage("§e[荒らし対策] 対象プレイヤーは既に退室しています。");
     await openPlayerInspectList(opPlayer);
@@ -160,6 +161,7 @@ async function openPlayerDetailInspect(opPlayer, targetPlayerId) {
   buttonActions.push("back");
 
   const res = await showFormWithRetry(opPlayer, form);
+  if (!opPlayer || !opPlayer.isValid || !isOp(opPlayer)) return;
   if (!res || res.canceled || res.selection === undefined) return;
 
   const chosenAction = buttonActions[res.selection];
